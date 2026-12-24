@@ -2,7 +2,7 @@
 <html lang="ckb" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-KtCzmVYMNdjlQh9TdjyRHgZDcBRmvPBodZQ2SZgyg5c='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-EJG9luuNww5z3GTYpGcpHzcXCKoHEOrY+IVHMx7gsbM='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -61,6 +61,17 @@ textarea{width:100%;min-height:110px;background:var(--soft);border-radius:14px;p
 .nav button{flex:1;background:none;color:var(--muted)}.nav button.on{color:var(--lime);background:var(--soft)}
 .timer{align-items:center;margin-bottom:8px!important;background:var(--lime);color:var(--ink);border-radius:16px;padding:8px 12px}
 .timer b{font-size:1.5rem;flex:1;font-variant-numeric:tabular-nums}.timer button{background:rgba(0,0,0,.12);margin-right:6px;padding:6px 10px}
+.seg{display:flex;margin:6px 0}.seg button{flex:1;margin-left:6px;padding:10px 4px;font-size:.85rem}.seg button:last-child{margin-left:0}
+.gap{display:block;margin-top:14px}
+.stepper{display:flex;align-items:center;background:var(--soft);border-radius:14px;padding:6px;margin-bottom:12px}
+.stepper span{flex:1;padding-right:8px;font-weight:700}.stepper button{width:46px;height:40px;padding:0;font-size:1.4rem;background:var(--card)}.stepper b{min-width:44px;text-align:center;font-size:1.3rem}
+.xl{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+.xl th,.xl td{border:1px solid var(--line);padding:6px 8px;text-align:center}
+.xl thead th{background:var(--soft);color:var(--muted);font-size:.8rem}
+.xl tbody th{text-align:right}.xl tr.ex th{background:rgba(200,242,60,.12);color:var(--lime)}
+.rules h3{font-size:.95rem;margin-top:16px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.rules dt{color:var(--lime);font-weight:800;margin-top:10px}.rules .warn{margin-top:14px;background:var(--soft);border-radius:12px;padding:10px 12px}
+.rules p.muted{margin-top:10px}.rules a{color:var(--muted);text-decoration:underline}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -135,16 +146,27 @@ if(!S){
     if(ex&&(old[k].weight||old[k].reps)) sets(p[0],ex)[0]={w:old[k].weight||"",r:old[k].reps||"",done:false};
   });
 }
+var CAN_FILE=true;
 var kind="day", view="train", open={}, saveFailed=false;
 var toastId=0, asked={};
 function say(m){var t=document.getElementById("toast");t.textContent=m;t.hidden=false;clearTimeout(toastId);toastId=setTimeout(function(){t.hidden=true},3500)}
 function sure(k){if(asked[k]&&Date.now()-asked[k]<4000){asked[k]=0;return true}asked[k]=Date.now();say("بۆ دڵنیاکردنەوە، جارێکی تر دایبگرە.");return false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){if(!saveFailed){saveFailed=true;say("داتاکە پاشەکەوت نەکرا. Safari لە حاڵەتی Private مەکەرەوە.")}}}
-function count(ex){return ex.sets.indexOf("سێ")===0?3:ex.sets.indexOf("دوو")===0?2:1}
+var WORDS=["","یەک سێت","دوو سێت","سێ سێت","چوار سێت","پێنج سێت","شەش سێت","حەوت سێت","هەشت سێت"];
+// ٣ جۆر: بەرنامەی خۆمان، هەمووی ٣ سێت، یان بە دڵی خۆ
+function count(day,ex){
+  var base=ex.sets.indexOf("سێ")===0?3:ex.sets.indexOf("دوو")===0?2:1;
+  if(S.mode==="three")return 3;
+  if(S.mode==="custom"){var n=parseInt((S.custom||{})[day+"|"+ex.name],10);if(n)return Math.min(8,Math.max(1,n))}
+  return base;
+}
+function filled(x){return !!(x.done||x.w||x.r)}
 function sets(day,ex){
   var d=S.draft[day]||(S.draft[day]={});
-  var k=key(ex);if(!d[k]){d[k]=[];for(var i=0;i<count(ex);i++)d[k].push({w:"",r:"",done:false})}
-  return d[k];
+  var k=key(ex), l=d[k]||(d[k]=[]), n=count(day,ex);
+  while(l.length<n)l.push({w:"",r:"",done:false});
+  while(l.length>n&&!filled(l[l.length-1]))l.pop(); // سێتی تۆمارکراو ناسڕێتەوە
+  return l;
 }
 function esc(v){return String(v||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;")}
 // ژمارەی کوردی/عەرەبیش قبووڵ دەکات
@@ -156,17 +178,37 @@ function progress(){var a=0,b=0;workoutPlan[S.day].forEach(function(ex){sets(S.d
 function ringHTML(){var p=progress(),c=2*Math.PI*36;
   return '<svg width="84" height="84"><circle cx="42" cy="42" r="36" fill="none" stroke="#1f2228" stroke-width="9"/><circle cx="42" cy="42" r="36" fill="none" stroke="#c8f23c" stroke-width="9" stroke-dasharray="'+c+'" stroke-dashoffset="'+c*(1-p.done/p.all)+'"/></svg><b dir="ltr">'+p.done+'/'+p.all+'</b>'}
 
+var MODES=[["plan","بەرنامەی خۆمان","وەک بەرنامەکەی خۆمان: ٣ سێت بۆ یارییە سەرەکییەکان و کەمتر بۆ ئەوانی تر."],["three","هەمووی ٣ سێت","هەموو یارییەک ٣ سێت."],["custom","بە دڵی خۆم","هەر یارییەک بکەرەوە و بە − و + ژمارەی سێتی دیاری بکە."]];
+function setup(){
+  var m=S.mode||"plan", info=MODES.filter(function(x){return x[0]===m})[0]||MODES[0];
+  return '<div class="card"><b>جۆری سێت</b><div class="seg">'+MODES.map(function(x){return '<button data-mode="'+x[0]+'" class="'+(info[0]===x[0]?"primary":"")+'" aria-pressed="'+(info[0]===x[0])+'">'+x[1]+'</button>'}).join("")+'</div><p class="muted">'+info[2]+'</p><b class="gap">پشووی نێوان سێتەکان (چرکە)</b><div class="seg">'+[60,90,120,180].map(function(n){return '<button data-rest="'+n+'" class="'+(S.rest===n?"primary":"")+'" aria-pressed="'+(S.rest===n)+'">'+n+'</button>'}).join("")+'</div><button class="wide" data-act="rest-now">▶ دەستپێکردنی پشوو</button></div>';
+}
+var RULES='<div class="card rules"><h2>ڕێسا گشتییەکان</h2>'
++'<h3>پێش ڕاهێنان</h3><dl><dt>گەرمکردنەوە</dt><dd>٥ خولەک جووڵەی سووک، پاشان ١ تا ٣ سێتی سووک پێش یەکەم یاری قورس.</dd></dl>'
++'<h3>لە کاتی ڕاهێنان</h3><dl>'
++'<dt>قورسی</dt><dd>کێشێک هەڵبژێرە کە لە کۆتایی سێتدا تەنها ١ تا ٣ دووبارەی ترت پێ بکرێت. پێویست ناکات هەموو سێتێک تا دوایین توانا بڕۆیت.</dd>'
++'<dt>دووبارە</dt><dd>یاری گەورە: ٦ تا ١٠. یاری بچووک: ١٠ تا ١٥.</dd>'
++'<dt>پشوو</dt><dd>یاری گەورە: ٢ تا ٣ خولەک. یاری بچووک: ١ تا ٢ خولەک.</dd>'
++'<dt>شێواز</dt><dd>جووڵەی تەواو، دابەزاندنی کۆنترۆڵکراو (٢ تا ٣ چرکە)، بێ هەڵدانی کێش.</dd>'
++'<dt>پێشکەوتن</dt><dd>کاتێک لە هەموو سێتەکاندا گەیشتیتە زۆرترین دووبارە بە شێوازی دروست، بە بچووکترین هەنگاو کێش زیاد بکە.</dd></dl>'
++'<h3>گەشە و چاکبوونەوە</h3><dl>'
++'<dt>قەبارەی هەفتانە</dt><dd>نزیکەی ١٠ سێت بۆ هەر ماسولکەیەک لە هەفتەیەکدا، و هەر ماسولکەیەک لانیکەم ٢ جار.</dd>'
++'<dt>پرۆتین</dt><dd>نزیکەی ١٫٦ گرام بۆ هەر کیلۆیەکی کێشی لەش لە ڕۆژێکدا.</dd>'
++'<dt>خەو</dt><dd>٧ تا ٩ کاتژمێر لە شەودا.</dd></dl>'
++'<p class="warn">⚠️ ئەگەر ئازاری تیژ یان ئازاری جومگەت هەبوو، دەستبەجێ بوەستە. ئەگەر نەخۆشی یان پێکانێکت هەیە، سەرەتا پرسی پزیشک بکە.</p>'
++'<p class="muted">سەرچاوە: <a target="_blank" rel="noopener" href="https://acsm.org/resistance-training-guidelines-update-2026/">ACSM 2026</a> · <a target="_blank" rel="noopener" href="https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full">Singer 2024</a> · <a target="_blank" rel="noopener" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5867436/">Morton 2018</a></p></div>';
+
 function train(){
   var h='<div class="tools top"><button class="primary" data-act="report-day">📅 داتای ئەمڕۆ</button><button data-act="report-month">🗓 داتای ئەم مانگە</button></div><header class="hero"><div><small>کۆرسی ٤ ڕۆژە · دروستکراوە لەلایەن لیڤا (Liva)</small><h1 dir="ltr">'+S.day+'</h1><small>سێتەکانی ئەمڕۆ</small></div><div class="ring" id="ring">'+ringHTML()+'</div></header><div class="days">';
   DAYS.forEach(function(d){h+='<button data-day="'+d+'" class="'+(d===S.day?"on":"")+'">'+d.replace(" Day","")+'<small>'+workoutPlan[d].length+'</small></button>'});
-  h+='</div>';
+  h+='</div>'+setup();
   workoutPlan[S.day].forEach(function(ex,i){
     var list=sets(S.day,ex), prev=last(key(ex)), isOpen=open[S.day]===undefined?i===0:open[S.day]===i;
     var full=list.every(function(s){return s.done});
-    h+='<section class="card'+(full?" complete":"")+'"><button class="head" data-open="'+i+'" aria-expanded="'+isOpen+'"><span class="num">'+(i+1)+'</span><span class="name"><b>'+key(ex)+'</b><small>'+ex.muscle+' · '+ex.sets+'</small></span><span class="chev">'+(isOpen?"▲":"▼")+'</span></button>';
+    h+='<section class="card'+(full?" complete":"")+'"><button class="head" data-open="'+i+'" aria-expanded="'+isOpen+'"><span class="num">'+(i+1)+'</span><span class="name"><b>'+key(ex)+'</b><small>'+ex.muscle+' · '+WORDS[list.length]+'</small></span><span class="chev">'+(isOpen?"▲":"▼")+'</span></button>';
     if(isOpen){
       var alt=isAlt(ex), ph=PHOTOS[alt?ALT[ex.name].m:MEDIA[ex.name]];
-      h+='<div class="body"><div class="tools pick"><button data-alt="'+i+'" data-v="0" class="'+(alt?"":"primary")+'">شێوازی سەرەکی</button><button data-alt="'+i+'" data-v="1" class="'+(alt?"primary":"")+'">جێگرەوە: ئامێر یان دەمبڵ</button></div><div class="anim" data-act="play" role="img" aria-label="'+ex.name+'"><img src="'+ph[0]+'" alt=""><img class="b" src="'+ph[1]+'" alt=""><span class="badge"></span></div><div class="track"><i></i></div><div class="tools ctl"><button data-act="play" class="pl">'+(playing?"❚❚ وەستان":"▶ لێدان")+'</button><button data-act="step">وێنەی دواتر</button><button data-act="slow" class="'+(slow?"primary":"")+'">هێواش</button></div>'+'<div class="tip">'+(alt?ALT[ex.name].c:'💡 '+TIP[ex.name])+'</div>'+'<div class="row th"><span>سێت</span><span>کێش (kg)</span><span>دووبارە</span><span>تەواو</span></div>';
+      h+='<div class="body"><div class="tools pick"><button data-alt="'+i+'" data-v="0" class="'+(alt?"":"primary")+'">شێوازی سەرەکی</button><button data-alt="'+i+'" data-v="1" class="'+(alt?"primary":"")+'">جێگرەوە: ئامێر یان دەمبڵ</button></div><div class="anim" data-act="play" role="img" aria-label="'+ex.name+'"><img src="'+ph[0]+'" alt=""><img class="b" src="'+ph[1]+'" alt=""><span class="badge"></span></div><div class="track"><i></i></div><div class="tools ctl"><button data-act="play" class="pl">'+(playing?"❚❚ وەستان":"▶ لێدان")+'</button><button data-act="step">وێنەی دواتر</button><button data-act="slow" class="'+(slow?"primary":"")+'">هێواش</button></div>'+'<div class="tip">'+(alt?ALT[ex.name].c:'💡 '+TIP[ex.name])+'</div>'+(S.mode==="custom"?'<div class="stepper"><span>ژمارەی سێت</span><button data-setn="-1" data-i="'+i+'" aria-label="سێتێک کەم بکە">−</button><b>'+list.length+'</b><button data-setn="1" data-i="'+i+'" aria-label="سێتێک زیاد بکە">+</button></div>':'')+'<div class="row th"><span>سێت</span><span>کێش (kg)</span><span>دووبارە</span><span>تەواو</span></div>';
       list.forEach(function(s,j){var p=prev[j]||{};
         var at='data-i="'+i+'" data-j="'+j+'" type="text" autocomplete="off"';
         h+='<div class="row"><span>'+(j+1)+'</span><input '+at+' data-f="w" inputmode="decimal" aria-label="کێش" placeholder="'+esc(p.w)+'" value="'+esc(s.w)+'"><input '+at+' data-f="r" inputmode="numeric" aria-label="دووبارە" placeholder="'+esc(p.r)+'" value="'+esc(s.r)+'"><button class="tick'+(s.done?" on":"")+'" data-tick="'+i+'" data-j="'+j+'" aria-label="سێت تەواو بوو" aria-pressed="'+s.done+'">✓</button></div>'});
@@ -175,7 +217,7 @@ function train(){
     }
     h+='</section>';
   });
-  h+='<div class="card muted"><b>ڕێسا گشتییەکان</b><br>• زۆربەی سێتەکان ١ تا ٣ دووبارە پێش ماندووبوونی تەواو بوەستە؛ لە یاری تاک ماسولکە ٠ تا ١.<br>• بە کۆنترۆڵ دابەزێنە و جووڵەی تەواو بکە، بەتایبەت لە بەشی کشان.<br>• دوای یاری گەورە ٢ تا ٣ خولەک پشوو بدە.<br>• کاتێک دووبارەکان زیاد بوون، کەمێک کێش زیاد بکە.</div>';
+  h+=RULES;
   return h+'<button class="wide primary" data-act="finish">تەواوکردنی ڕاهێنان و پاشەکەوتکردن</button><p class="muted credit">'+CONTACT+'</p>';
 }
 
@@ -195,34 +237,81 @@ function progressView(){
   return h;
 }
 function dataView(){
-  return '<h2>داتا</h2><div class="card">کاتی پشوو لە نێوان سێتەکان<div class="tools">'+[60,90,120,180].map(function(n){return '<button data-rest="'+n+'" class="'+(S.rest===n?"primary":"")+'">'+n+' چرکە</button>'}).join("")+'</div></div>'
+  return '<h2>داتا</h2>'
   +'<div class="card">ناردن بۆ ڕاهێنەر<button class="wide primary" data-act="coach">کۆپیکردنی ٧ ڕۆژی ڕابردوو</button></div>'
   +'<div class="card">پاشەکەوتی یەدەگ<p class="muted">Safari ڕەنگە داتا بسڕێتەوە. هەفتانە کۆپییەک لە Notes هەڵبگرە. بۆ گەڕاندنەوە، لێرە دایبنێرەوە.</p><button class="wide" data-act="backup">کۆپیکردنی هەموو داتا</button><button class="wide" data-act="restore">گەڕاندنەوە لە دەقی خوارەوە</button><textarea id="box" dir="ltr" aria-label="دەقی داتا"></textarea></div>';
 }
-function lines(ex){return Object.keys(ex).map(function(n){return "- "+n+": "+ex[n].map(function(x){return (x.w||"-")+" × "+(x.r||"-")}).join(" | ")}).join("\n")+"\n"}
-// ڕاپۆرتی ئەمڕۆ و ئەم مانگە
-function report(kind){
-  var now=new Date(), today=dateText(now);
-  var month=S.history.filter(function(s){var d=new Date(s.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()});
-  if(kind==="day"){
-  var out="📅 داتای ئەمڕۆ ("+today+")\n", any=false;
-  month.forEach(function(s){if(dateText(s.date)===today){out+="\n⭐️ "+s.day+"\n"+lines(s.ex);any=true}});
-  // ئەوەی هێشتا پاشەکەوت نەکراوە
-  Object.keys(S.draft).forEach(function(day){var ex={};
-    Object.keys(S.draft[day]).forEach(function(n){var l=S.draft[day][n].filter(function(x){return x.done||x.w||x.r});if(l.length)ex[n]=l});
-    if(Object.keys(ex).length){out+="\n⭐️ "+day+" (هێشتا پاشەکەوت نەکراوە)\n"+lines(ex);any=true}});
-  if(!any)out+="هیچ تۆمارێک نییە.\n";
+// ڕاپۆرت وەک خشتە: ئەمڕۆ، ئەم مانگە، ٧ ڕۆژی ڕابردوو
+var COLS=["ڕۆژ","بەروار","یاری","سێت","کێش (kg)","دووبارە"];
+function inMonth(t,now){var d=new Date(t);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()}
+function blocks(kind){
+  var now=new Date(), today=dateText(now), out=[];
+  S.history.forEach(function(s){
+    var ok=kind==="day"?dateText(s.date)===today:kind==="month"?inMonth(s.date,now):s.date>Date.now()-7*864e5;
+    if(ok)out.push({day:s.day,date:dateText(s.date),ex:s.ex,note:""})});
+  if(kind==="day")Object.keys(S.draft).forEach(function(day){var ex={};
+    Object.keys(S.draft[day]).forEach(function(n){var l=S.draft[day][n].filter(filled);if(l.length)ex[n]=l});
+    if(Object.keys(ex).length)out.push({day:day,date:today,ex:ex,note:"هێشتا پاشەکەوت نەکراوە"})});
   return out;
-  }
-  var count=0,total=0;
-  month.forEach(function(s){Object.keys(s.ex).forEach(function(n){s.ex[n].forEach(function(x){count++;total+=num(x.w)*num(x.r)})})});
-  var out="🗓 داتای ئەم مانگە ("+(now.getMonth()+1)+"/"+now.getFullYear()+")\n"+body(now)+"ڕاهێنان: "+month.length+" · سێت: "+count+" · کۆی کێش: "+Math.round(total)+" kg\n";
-  if(!month.length)out+="هیچ ڕاهێنانێکی پاشەکەوتکراو نییە.\n";
-  month.forEach(function(s){out+="\n⭐️ "+s.day+" — "+dateText(s.date)+"\n"+lines(s.ex)});
+}
+function title(kind){var now=new Date();
+  return kind==="day"?"داتای ئەمڕۆ ("+dateText(now)+")":kind==="month"?"داتای ئەم مانگە ("+(now.getMonth()+1)+"/"+now.getFullYear()+")":"تۆماری ٧ ڕۆژی ڕابردوو"}
+function summary(list){
+  var me=S.me||{}, now=new Date(), ns=0, total=0;
+  list.forEach(function(b){Object.keys(b.ex).forEach(function(n){b.ex[n].forEach(function(x){ns++;total+=num(x.w)*num(x.r)})})});
+  var r=[["باڵا (cm)",me.h||"—"],["تەمەن",me.a||"—"],["کێش (kg)",me.w||"—"]];
+  var w=(S.weights||[]).filter(function(x){return inMonth(x.date,now)});
+  if(w.length>1){var a=w[0].w, z=w[w.length-1].w, diff=Math.round((num(z)-num(a))*10)/10;r.push(["گۆڕانی کێش (kg)",a+" → "+z+" ("+(diff>0?"+":"")+diff+")"])}
+  r.push(["ژمارەی ڕاهێنان",list.length],["ژمارەی سێت",ns],["کۆی کێشی هەڵگیراو (kg)",Math.round(total)]);
+  return r;
+}
+// ژمارەکان بە لاتینی تا Excel وەک ژمارە بیانخوێنێتەوە
+function latin(v){return String(v||"—").replace(/[٠-٩]/g,function(c){return c.charCodeAt(0)-1632}).replace(/[۰-۹]/g,function(c){return c.charCodeAt(0)-1776})}
+function cell(v){
+  v=(v===""?"":latin(v)).replace(/(\d)[٫,](\d)/g,"$1.$2").replace(/[\t\r\n]+/g," ");
+  return /^[=+\-@]/.test(v)&&!/^[+\-]?\d+(\.\d+)?$/.test(v)?"'"+v:v;
+}
+function table(kind){
+  var list=blocks(kind), out=[];
+  if(kind==="month"){out=summary(list);out.push([])}
+  out.push(COLS);
+  list.forEach(function(b){Object.keys(b.ex).forEach(function(n){b.ex[n].forEach(function(x,j){out.push([b.day,b.date,n,j+1,x.w||"",x.r||""])})})});
+  return out.map(function(r){return r.map(cell)});
+}
+function tsv(kind){return table(kind).map(function(r){return r.join("\t")}).join("\n")}
+function csv(kind){return table(kind).map(function(r){return r.map(function(v){return '"'+v.replace(/"/g,'""')+'"'}).join(",")}).join("\r\n")}
+// دەقی خوێندنەوە بۆ وەتسئەپ و Notes (\u200f ڕیزەکە لە ڕاستەوە دەستپێدەکات)
+function textReport(kind){
+  var R="\u200f", list=blocks(kind), out=title(kind)+"\n";
+  if(kind==="month")summary(list).forEach(function(r){out+=R+r[0]+": "+r[1]+"\n"});
+  list.forEach(function(b){
+    out+="\n⭐️ "+b.day+" — "+b.date+(b.note?" ("+b.note+")":"")+"\n";
+    Object.keys(b.ex).forEach(function(n){out+="\n"+n+"\n"+R+"سێت | کێش | دووبارە\n";
+      b.ex[n].forEach(function(x,j){out+=R+(j+1)+" | "+latin(x.w)+" | "+latin(x.r)+"\n"})});
+  });
+  if(!list.length)out+="\nهیچ تۆمارێک نییە.\n";
   return out;
 }
 function reportView(){
-  return '<h2>'+(kind==="day"?"داتای ئەمڕۆ":"داتای ئەم مانگە")+'</h2><div class="card"><button class="wide primary" data-act="copyreport">کۆپیکردن</button>'+(navigator.share?'<button class="wide" data-act="share">ناردن</button>':'')+'<textarea id="box" class="report" dir="auto" readonly aria-label="ڕاپۆرت">'+esc(report(kind))+'</textarea></div>';
+  var list=blocks(kind);
+  var h='<h2>'+title(kind)+'</h2><div class="card">'+(CAN_FILE?'<button class="wide primary" data-act="excel">📊 داگرتنی فایلی Excel</button>':'')
+    +'<button class="wide'+(CAN_FILE?"":" primary")+'" data-act="copyreport">کۆپیکردن بۆ Excel</button>'
+    +(CAN_FILE&&navigator.share?'<button class="wide" data-act="share">ناردن وەک دەق</button>':'<button class="wide" data-act="copytext">کۆپیکردن وەک دەق</button>')+'</div>';
+  if(kind==="month")h+='<div class="card"><table class="xl"><tbody>'+summary(list).map(function(r){return '<tr><th>'+esc(r[0])+'</th><td><bdi>'+esc(String(r[1]))+'</bdi></td></tr>'}).join("")+'</tbody></table></div>';
+  if(!list.length)h+='<div class="card">هیچ تۆمارێک نییە.</div>';
+  list.forEach(function(b){
+    h+='<div class="card"><b dir="ltr">'+esc(b.day)+'</b> <span class="muted">'+b.date+(b.note?' · '+b.note:'')+'</span><table class="xl"><thead><tr><th>سێت</th><th>کێش (kg)</th><th>دووبارە</th></tr></thead><tbody>';
+    Object.keys(b.ex).forEach(function(n){h+='<tr class="ex"><th colspan="3"><bdi>'+esc(n)+'</bdi></th></tr>';
+      b.ex[n].forEach(function(x,j){h+='<tr><td>'+(j+1)+'</td><td dir="ltr">'+esc(latin(x.w))+'</td><td dir="ltr">'+esc(latin(x.r))+'</td></tr>'})});
+    h+='</tbody></table></div>';
+  });
+  return h;
+}
+function excel(){
+  var f=new File(["\ufeff"+csv(kind)],"liva-"+kind+".csv",{type:"text/csv"});
+  if(/iPhone|iPad|iPod|Android/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(function(){});return}
+  var a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},10000);
 }
 function meView(){
   var me=S.me||{};
@@ -237,12 +326,6 @@ function saveMe(){
   if(num(me.w)){var t=Date.now(), l=S.weights[S.weights.length-1];
     if(l&&dateText(l.date)===dateText(t))l.w=me.w;else S.weights.push({date:t,w:me.w})}
   save();render();say("پاشەکەوت کرا ✓");
-}
-function body(now){
-  var me=S.me||{}, out="\n👤 باڵا: "+(me.h||"-")+" cm · تەمەن: "+(me.a||"-")+" · کێش: "+(me.w||"-")+" kg\n";
-  var w=(S.weights||[]).filter(function(x){var d=new Date(x.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()});
-  if(w.length>1){var diff=Math.round((num(w[w.length-1].w)-num(w[0].w))*10)/10;out+="گۆڕانی کێش لەم مانگەدا: "+w[0].w+" ← "+w[w.length-1].w+" kg ("+(diff>0?"+":"")+diff+")\n"}
-  return out;
 }
 function render(){
   document.getElementById("app").innerHTML=view==="train"?train():view==="progress"?progressView():view==="report"?reportView():view==="me"?meView():dataView();
@@ -272,8 +355,11 @@ function paint(){
 }
 setInterval(function(){var n=Date.now();if(playing)clock+=(n-then)*(slow?.5:1);then=n;paint()},40);
 
-function copy(text){var b=document.getElementById("box");b.value=text;b.select();b.setSelectionRange(0,text.length);
-  try{document.execCommand("copy")}catch(e){}if(navigator.clipboard)navigator.clipboard.writeText(text).catch(function(){})}
+function copy(text){var b=document.getElementById("box"), tmp=!b;
+  if(tmp){b=document.createElement("textarea");b.setAttribute("readonly","");b.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;min-height:0;opacity:0";document.body.appendChild(b)}
+  b.value=text;b.select();b.setSelectionRange(0,text.length);
+  try{document.execCommand("copy")}catch(e){}if(navigator.clipboard)navigator.clipboard.writeText(text).catch(function(){});
+  if(tmp)b.remove()}
 function finish(){
   var ex={},n=0;
   workoutPlan[S.day].forEach(function(e){var l=sets(S.day,e).filter(function(s){return s.done||s.w||s.r});if(l.length){ex[key(e)]=l.map(function(s){return {w:s.w,r:s.r}});n++}});
@@ -296,6 +382,14 @@ document.addEventListener("click",function(e){
     save();render()}
   else if((i=a("how"))!==null){var h=document.getElementById("h"+i);h.hidden=!h.hidden}
   else if((i=a("rest"))){S.rest=+i;save();render()}
+  else if(a("mode")){S.mode=a("mode");save();render()}
+  else if(a("setn")){var x=workoutPlan[S.day][a("i")], l=sets(S.day,x), n=l.length+(+a("setn"));
+    if(n<1||n>8)return;
+    if(n<l.length&&filled(l[l.length-1])){if(!sure("del"+x.name))return;l.pop()}
+    S.custom=S.custom||{};S.custom[S.day+"|"+x.name]=n;save();render()}
+  else if(a("act")==="rest-now")startRest();
+  else if(a("act")==="excel")excel();
+  else if(a("act")==="copytext"){copy(textReport(kind));say("کۆپی کرا ✓")}
   else if(a("act")==="play"){playing=!playing;[].forEach.call(document.querySelectorAll(".pl"),function(x){x.textContent=playing?"❚❚ وەستان":"▶ لێدان"})}
   else if(a("act")==="step"){playing=false;var q=document.querySelector(".pl");q.textContent="▶ لێدان";clock=clock%3600<1800?2200:400;paint()}
   else if(a("act")==="slow"){slow=!slow;b.className=slow?"primary":""}
@@ -306,17 +400,14 @@ document.addEventListener("click",function(e){
   else if((i=a("alt"))!==null){S.alt=S.alt||{};S.alt[workoutPlan[S.day][i].name]=a("v")==="1";clock=0;save();render();paint()}
   else if(a("act")==="mail")location.href="mailto:"+EM;
   else if(a("act")==="saveme")saveMe();
-  else if(a("act")==="copyreport"){copy(report(kind));say("کۆپی کرا ✓")}
-  else if(a("act")==="share"){navigator.share({text:report(kind)}).catch(function(){})}
-  else if(a("act")==="coach"){
-    var out="تۆماری ڕاهێنان:\n";
-    S.history.filter(function(s){return s.date>Date.now()-7*864e5}).forEach(function(s){out+="\n⭐️ "+s.day+" — "+dateText(s.date)+"\n";Object.keys(s.ex).forEach(function(n){out+="- "+n+": "+s.ex[n].map(function(x){return (x.w||"-")+" × "+(x.r||"-")}).join(" | ")+"\n"})});
-    copy(out);b.textContent="کۆپی کرا ✓"}
+  else if(a("act")==="copyreport"){copy(tsv(kind));say("کۆپی کرا ✓ لە Excel دایبنێ")}
+  else if(a("act")==="share"){navigator.share({text:textReport(kind)}).catch(function(){})}
+  else if(a("act")==="coach"){copy(textReport("week"));b.textContent="کۆپی کرا ✓"}
   else if(a("act")==="backup"){copy(JSON.stringify(S));b.textContent="کۆپی کرا ✓"}
   else if(a("act")==="restore"){
     try{var d=JSON.parse(document.getElementById("box").value);if(!Array.isArray(d.history)||!d.draft||DAYS.indexOf(d.day)<0)throw 0;
       d.history.forEach(function(s){if(!s.ex||DAYS.indexOf(s.day)<0)throw 0});
-      if(sure("restore")){d.rest=+d.rest||90;S=d;save();render()}}
+      if(sure("restore")){d.rest=+d.rest||90;d.mode=d.mode==="three"||d.mode==="custom"?d.mode:"plan";d.custom=d.custom&&typeof d.custom==="object"?d.custom:{};S=d;save();render()}}
     catch(x){say("ئەم دەقە داتای دروست نییە.")}}
 });
 render();
